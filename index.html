@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Stopwatch</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    background: #0f0f13;
+    color: #f0f0f0;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 2rem 1rem;
+    user-select: none;
+  }
+
+  .title {
+    font-size: clamp(14px, 3vw, 18px);
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: #888;
+    margin-bottom: 3rem;
+    font-weight: 400;
+  }
+
+  .timer-ring {
+    position: relative;
+    width: min(72vw, 320px);
+    height: min(72vw, 320px);
+    margin-bottom: 2.5rem;
+  }
+
+  .timer-ring svg {
+    width: 100%;
+    height: 100%;
+    transform: rotate(-90deg);
+  }
+
+  .ring-bg {
+    fill: none;
+    stroke: #1e1e28;
+    stroke-width: 6;
+  }
+
+  .ring-progress {
+    fill: none;
+    stroke: #7c6df5;
+    stroke-width: 6;
+    stroke-linecap: round;
+    stroke-dasharray: 880;
+    stroke-dashoffset: 880;
+    transition: stroke-dashoffset 0.1s linear, stroke 0.3s;
+  }
+
+  .timer-center {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+  }
+
+  .time-display {
+    font-size: clamp(36px, 10vw, 58px);
+    font-weight: 200;
+    letter-spacing: 0.04em;
+    font-variant-numeric: tabular-nums;
+    color: #f0f0f0;
+    line-height: 1;
+  }
+
+  .time-ms {
+    font-size: clamp(18px, 5vw, 28px);
+    font-weight: 200;
+    color: #666;
+    letter-spacing: 0.08em;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .status-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #555;
+    margin-top: 6px;
+    transition: background 0.3s;
+  }
+  .status-dot.running { background: #7c6df5; animation: pulse 1.2s ease-in-out infinite; }
+  .status-dot.paused  { background: #f5a623; }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.3; }
+  }
+
+  .buttons {
+    display: flex;
+    gap: 1.25rem;
+    align-items: center;
+    margin-bottom: 2.5rem;
+  }
+
+  .btn {
+    border: none;
+    cursor: pointer;
+    font-family: inherit;
+    font-size: 15px;
+    font-weight: 500;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    border-radius: 999px;
+    transition: transform 0.12s, opacity 0.2s, background 0.2s;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+  }
+  .btn:active { transform: scale(0.95); }
+
+  .btn-primary {
+    width: 84px;
+    height: 84px;
+    border-radius: 50%;
+    background: #7c6df5;
+    color: #fff;
+    font-size: 13px;
+  }
+  .btn-primary:hover { background: #9080f8; }
+  .btn-primary.paused-state { background: #f5a623; }
+  .btn-primary.paused-state:hover { background: #f7b84a; }
+
+  .btn-secondary {
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    background: #1e1e28;
+    color: #aaa;
+    font-size: 11px;
+    border: 1px solid #2a2a38;
+  }
+  .btn-secondary:hover { background: #26263a; color: #ccc; }
+  .btn-secondary:disabled { opacity: 0.3; cursor: not-allowed; }
+
+  .btn-lap {
+    background: #1a1a26;
+    border: 1px solid #2e2e42;
+    color: #aaa;
+  }
+
+  .lap-list {
+    width: 100%;
+    max-width: 360px;
+  }
+
+  .lap-header {
+    display: flex;
+    justify-content: space-between;
+    font-size: 11px;
+    color: #444;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    padding: 0 4px 8px;
+    border-bottom: 1px solid #1e1e28;
+    margin-bottom: 8px;
+  }
+
+  .lap-items {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    max-height: 220px;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: #2a2a38 transparent;
+  }
+
+  .lap-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 9px 4px;
+    border-bottom: 1px solid #18181f;
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+    animation: fadeIn 0.2s ease;
+  }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; } }
+
+  .lap-item.best  .lap-split { color: #4ade80; }
+  .lap-item.worst .lap-split { color: #f87171; }
+
+  .lap-num   { color: #555; font-size: 12px; min-width: 36px; }
+  .lap-split { color: #bbb; }
+  .lap-total { color: #555; font-size: 12px; }
+
+  .empty-laps {
+    text-align: center;
+    color: #333;
+    font-size: 13px;
+    padding: 1.5rem 0;
+  }
+
+  @media (max-width: 380px) {
+    .btn-primary { width: 72px; height: 72px; font-size: 12px; }
+    .btn-secondary { width: 48px; height: 48px; font-size: 10px; }
+  }
+</style>
+</head>
+<body>
+
+<p class="title">Stopwatch</p>
+
+<div class="timer-ring">
+  <svg viewBox="0 0 300 300" xmlns="http://www.w3.org/2000/svg">
+    <circle class="ring-bg" cx="150" cy="150" r="140"/>
+    <circle class="ring-progress" id="ring" cx="150" cy="150" r="140"/>
+  </svg>
+  <div class="timer-center">
+    <div class="time-display" id="display">00:00</div>
+    <div class="time-ms" id="display-ms">.00</div>
+    <div class="status-dot" id="dot"></div>
+  </div>
+</div>
+
+<div class="buttons">
+  <button class="btn btn-secondary btn-lap" id="lapBtn" onclick="lap()" disabled title="Lap">
+    Lap
+  </button>
+  <button class="btn btn-primary" id="startBtn" onclick="toggle()">
+    Start
+  </button>
+  <button class="btn btn-secondary" id="resetBtn" onclick="reset()" disabled title="Reset">
+    Reset
+  </button>
+</div>
+
+<div class="lap-list" id="lapList" style="display:none;">
+  <div class="lap-header">
+    <span>Lap</span>
+    <span>Split</span>
+    <span>Total</span>
+  </div>
+  <div class="lap-items" id="lapItems">
+    <div class="empty-laps" id="emptyLaps">No laps recorded</div>
+  </div>
+</div>
+
+<script>
+let running = false;
+let startTime = 0;
+let elapsed = 0;
+let raf = null;
+let laps = [];
+let lastLapTime = 0;
+
+const display   = document.getElementById('display');
+const displayMs = document.getElementById('display-ms');
+const ring      = document.getElementById('ring');
+const dot       = document.getElementById('dot');
+const startBtn  = document.getElementById('startBtn');
+const lapBtn    = document.getElementById('lapBtn');
+const resetBtn  = document.getElementById('resetBtn');
+const lapList   = document.getElementById('lapList');
+const lapItems  = document.getElementById('lapItems');
+
+const RING_CIRC = 2 * Math.PI * 140;
+ring.style.strokeDasharray = RING_CIRC;
+ring.style.strokeDashoffset = RING_CIRC;
+
+function fmt(ms) {
+  const total = Math.floor(ms / 10);
+  const cs    = total % 100;
+  const secs  = Math.floor(total / 100) % 60;
+  const mins  = Math.floor(total / 6000) % 60;
+  const hrs   = Math.floor(total / 360000);
+  if (hrs > 0) {
+    return {
+      main: pad(hrs) + ':' + pad(mins) + ':' + pad(secs),
+      ms:   '.' + pad(cs)
+    };
+  }
+  return { main: pad(mins) + ':' + pad(secs), ms: '.' + pad(cs) };
+}
+
+function pad(n) { return String(n).padStart(2, '0'); }
+
+function updateDisplay(ms) {
+  const t = fmt(ms);
+  display.textContent   = t.main;
+  displayMs.textContent = t.ms;
+  const progress = (ms % 60000) / 60000;
+  ring.style.strokeDashoffset = RING_CIRC * (1 - progress);
+}
+
+function tick() {
+  elapsed = Date.now() - startTime;
+  updateDisplay(elapsed);
+  raf = requestAnimationFrame(tick);
+}
+
+function toggle() {
+  if (!running) {
+    startTime = Date.now() - elapsed;
+    running = true;
+    raf = requestAnimationFrame(tick);
+    startBtn.textContent = 'Pause';
+    startBtn.classList.add('paused-state');
+    dot.className = 'status-dot running';
+    lapBtn.disabled = false;
+    resetBtn.disabled = false;
+  } else {
+    running = false;
+    cancelAnimationFrame(raf);
+    startBtn.textContent = 'Resume';
+    startBtn.classList.remove('paused-state');
+    dot.className = 'status-dot paused';
+  }
+}
+
+function reset() {
+  running = false;
+  cancelAnimationFrame(raf);
+  elapsed = 0;
+  lastLapTime = 0;
+  laps = [];
+  updateDisplay(0);
+  ring.style.strokeDashoffset = RING_CIRC;
+  startBtn.textContent = 'Start';
+  startBtn.classList.remove('paused-state');
+  dot.className = 'status-dot';
+  lapBtn.disabled = true;
+  resetBtn.disabled = true;
+  lapList.style.display = 'none';
+  renderLaps();
+}
+
+function lap() {
+  if (!running) return;
+  const split = elapsed - lastLapTime;
+  laps.unshift({ num: laps.length + 1, split, total: elapsed });
+  lastLapTime = elapsed;
+  lapList.style.display = 'block';
+  renderLaps();
+}
+
+function renderLaps() {
+  if (laps.length === 0) {
+    lapItems.innerHTML = '<div class="empty-laps">No laps recorded</div>';
+    return;
+  }
+  const splits = laps.map(l => l.split);
+  const best  = Math.min(...splits);
+  const worst = Math.max(...splits);
+  lapItems.innerHTML = laps.map((l, i) => {
+    let cls = '';
+    if (splits.length > 1) {
+      if (l.split === best)  cls = 'best';
+      if (l.split === worst) cls = 'worst';
+    }
+    return `<div class="lap-item ${cls}">
+      <span class="lap-num">Lap ${laps.length - i}</span>
+      <span class="lap-split">${fmt(l.split).main}${fmt(l.split).ms}</span>
+      <span class="lap-total">${fmt(l.total).main}${fmt(l.total).ms}</span>
+    </div>`;
+  }).join('');
+}
+
+document.addEventListener('keydown', e => {
+  if (e.code === 'Space') { e.preventDefault(); toggle(); }
+  if (e.code === 'KeyL')  { e.preventDefault(); lap(); }
+  if (e.code === 'KeyR')  { e.preventDefault(); reset(); }
+});
+
+updateDisplay(0);
+</script>
+</body>
+</html>
